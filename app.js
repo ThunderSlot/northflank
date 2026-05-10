@@ -13,6 +13,10 @@ const uuid = (process.env.UUID || 'd342d11e-d424-4583-b36e-524ab1f0afa4').replac
 const port = process.env.PORT || 8080;
 const zerothrust_auth = process.env.ZERO_AUTH || 'eyJhIjoiZmM5YWQ3MmI4ZTYyZGZkMzMxZTk1MjY3MjA1YjhmZGUiLCJ0IjoiMmRiNGIzZTAtZDRjMy00ZDQwLWI2ZTktOGJiNjJhMmRkOTYyIiwicyI6IllURTNNMkZqTkdVdE1EQTVaUzAwTXpjMExUazVaamN0Tm1VMU9UQTNOalk1TURG';
 
+// ProxyIP: set this to a proxy/CDN IP in Fremont, CA to force exit traffic through that location
+// Example: 'cdn-all.xn--b6gac.eu.org' or a specific Cloudflare IP in Fremont
+const proxyIP = process.env.PROXYIP || '';
+
 // Do Not Edit Below
 
 
@@ -262,7 +266,9 @@ wss.on('connection', ws => {
             return;
         }
 
-        logcb('conn:', host, port); // Log the connection details
+        // Use proxyIP for outbound connections if set (routes exit traffic through Fremont, CA)
+        const connectHost = proxyIP || host;
+        logcb('conn:', host, port, proxyIP ? `(via proxy: ${proxyIP})` : '(direct)');
 
         // Send a success response to the client (VLESS handshake response)
         ws.send(new Uint8Array([VERSION, 0]));
@@ -270,13 +276,13 @@ wss.on('connection', ws => {
         // Create a duplex stream from the WebSocket for piping data
         const duplex = createWebSocketStream(ws);
 
-        // Connect to the target host and port
-        net.connect({ host, port }, function () {
+        // Connect to the target host and port (through proxyIP if configured)
+        net.connect({ host: connectHost, port }, function () {
             // Write the remaining part of the client's initial message to the target
             this.write(msg.slice(i));
             // Pipe data between the WebSocket and the target connection
             duplex.on('error', errcb('E1:')).pipe(this).on('error', errcb('E2:')).pipe(duplex);
-        }).on('error', errcb('Conn-Err:', { host, port })); // Handle connection errors to the target
+        }).on('error', errcb('Conn-Err:', { host: connectHost, port })); // Handle connection errors to the target
     }).on('error', errcb('EE:')); // Handle errors on the WebSocket message
 });
 
